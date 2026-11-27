@@ -1,0 +1,4 @@
+- insert:
+    - id: stock-hud
+      name: dsh-stock-hud
+      config: {}
