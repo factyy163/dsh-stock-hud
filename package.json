@@ -1,6 +1,6 @@
 {
   "name": "dsh-stock-hud",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "A compact draggable A-share watchlist bubble for the DeepSeek Harness Web GUI: pinyin initial plus live price, configurable rotation, right-click search and watchlist editing, and a visibility switch in Settings → General.",
   "exports": {

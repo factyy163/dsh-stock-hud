@@ -13,9 +13,93 @@ window.__ModuleLoader__.load({
     const BALL_SIZE = 66
     const QUOTE_INTERVAL_MS = 5000
     const QUOTE_TIMEOUT_MS = 4500
-    const DEFAULT_ROTATE_SECONDS = 2
+    const DEFAULT_ROTATE_SECONDS = 8
     const ROTATION_OPTIONS = [1, 2, 3, 5, 8, 10, 15, 30, 60]
     const FALLBACK = { symbol: 'sh000001', code: '000001', name: 'SSE Composite' }
+
+    // A-share trading calendar: the bubble shows on weekdays (Asia/Shanghai)
+    // from 09:00 to 15:00, including the lunch break, minus exchange holidays.
+    // Weekends are excluded by the weekday check, so the holiday table lists
+    // weekday closures only.
+    const TRADING_SESSIONS = [
+      { start: 9 * 60, end: 15 * 60 },
+    ]
+    const MARKET_HOLIDAYS = new Set([
+      // 2026 · 沪深北交易所 2026 年部分节假日休市安排（2025-12-22 发布）
+      '2026-01-01', '2026-01-02',
+      '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20', '2026-02-23',
+      '2026-04-06',
+      '2026-05-01', '2026-05-04', '2026-05-05',
+      '2026-06-19',
+      '2026-09-25',
+      '2026-10-01', '2026-10-02', '2026-10-05', '2026-10-06', '2026-10-07',
+      // 2027 · 依国务院办公厅 2027 年部分节假日安排（2026-11-05 发布），待交易所年度公告确认
+      '2027-01-01',
+      '2027-02-05', '2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12',
+      '2027-04-05',
+      '2027-05-03', '2027-05-04', '2027-05-05',
+      '2027-06-09',
+      '2027-09-15',
+      '2027-10-01', '2027-10-04', '2027-10-05', '2027-10-06', '2027-10-07',
+    ])
+    const SHANGHAI_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      hourCycle: 'h23',
+    })
+
+    function shanghaiNow(now) {
+      const parts = SHANGHAI_FORMATTER.formatToParts(now)
+      const values = {}
+      for (const part of parts) values[part.type] = part.value
+      const year = Number(values.year)
+      const month = Number(values.month)
+      const day = Number(values.day)
+      const hour = Number(values.hour)
+      const minute = Number(values.minute)
+      const second = Number(values.second)
+      return {
+        year,
+        month,
+        day,
+        hour,
+        minute,
+        second,
+        dateKey: values.year + '-' + values.month + '-' + values.day,
+        utc: Date.UTC(year, month - 1, day, hour, minute, second),
+        weekday: new Date(year, month - 1, day).getDay(),
+      }
+    }
+
+    function isTradingTime(now) {
+      const clock = shanghaiNow(now || new Date())
+      if (clock.weekday === 0 || clock.weekday === 6) return false
+      if (MARKET_HOLIDAYS.has(clock.dateKey)) return false
+      const minuteOfDay = clock.hour * 60 + clock.minute
+      return TRADING_SESSIONS.some(session => minuteOfDay >= session.start && minuteOfDay < session.end)
+    }
+
+    function msUntilNextTradingBoundary(now) {
+      const clock = shanghaiNow(now || new Date())
+      const base = Date.UTC(clock.year, clock.month - 1, clock.day)
+      const candidates = [
+        base + (9 * 60 * 60000),
+        base + (15 * 60 * 60000),
+        base + 86400000 + (9 * 60 * 60000),
+      ]
+      let next = Infinity
+      for (const candidate of candidates) {
+        const delay = candidate - clock.utc
+        if (delay > 0 && delay < next) next = delay
+      }
+      return Math.max(1000, next)
+    }
 
     const DICTIONARIES = {
       en: {
@@ -36,6 +120,7 @@ window.__ModuleLoader__.load({
         'full': 'The watchlist is full ({max}).',
         'toggle': 'Show floating bubble',
         'toggleHint': 'When off, turn it back on in Settings → General.',
+        'closedHint': 'The bubble stays hidden outside trading hours and shows automatically from 09:00 to 15:00 on trading days.',
         'dataSource': 'Quotes: Tencent · {time}',
         'dataSourceNoTime': 'Quotes: Tencent',
         'quoteErrorShort': 'Quote update failed',
@@ -52,7 +137,7 @@ window.__ModuleLoader__.load({
         'rotationIntervalHint': 'Used when multiple stocks rotate',
         'seconds': '{count}s',
         'settingsRowTitle': 'Floating stock bubble',
-        'settingsRowDescription': 'Show the draggable price bubble above the app. When hidden, turn it back on here.',
+        'settingsRowDescription': 'Show the draggable price bubble above the app. When on, it appears only on trading days, 09:00–15:00 Beijing time (including the lunch break); turn it back on here.',
       },
       zh: {
         'launcher': '行情',
@@ -72,6 +157,7 @@ window.__ModuleLoader__.load({
         'full': '自选股已达上限（{max} 只）。',
         'toggle': '显示悬浮球',
         'toggleHint': '关闭后可在「设置 → 通用设置」中重新打开。',
+        'closedHint': '当前非交易时段，悬浮球自动隐藏；交易日 9:00–15:00 自动显示。',
         'dataSource': '行情：腾讯 · {time}',
         'dataSourceNoTime': '行情：腾讯',
         'quoteErrorShort': '行情中断',
@@ -88,7 +174,7 @@ window.__ModuleLoader__.load({
         'rotationIntervalHint': '多只股票时生效',
         'seconds': '{count} 秒',
         'settingsRowTitle': '行情悬浮球',
-        'settingsRowDescription': '在界面上显示可拖动的行情球。关闭后可在此处重新打开。',
+        'settingsRowDescription': '在界面上显示可拖动的行情球。开启后仅在交易日 9:00–15:00 显示（含午间休市），其余时间自动隐藏。',
       },
     }
 
@@ -573,8 +659,28 @@ window.__ModuleLoader__.load({
       const usingFallback = snapshot.watchlist.length === 0
       const list = usingFallback ? [FALLBACK] : snapshot.watchlist
       const listKey = list.map(stock => stock.symbol).join(',')
-      const active = !snapshot.hidden || snapshot.settingsOpen
+      const [tradingNow, setTradingNow] = useState(() => isTradingTime())
+      const ballVisible = !snapshot.hidden && tradingNow
+      const active = ballVisible || snapshot.settingsOpen
       const quoteState = useQuotes(list.map(stock => stock.symbol), active)
+
+      useEffect(() => {
+        let timer = null
+        const refresh = () => {
+          window.clearTimeout(timer)
+          const now = new Date()
+          setTradingNow(isTradingTime(now))
+          timer = window.setTimeout(refresh, msUntilNextTradingBoundary(now))
+        }
+        refresh()
+        document.addEventListener('visibilitychange', refresh)
+        window.addEventListener('focus', refresh)
+        return () => {
+          window.clearTimeout(timer)
+          document.removeEventListener('visibilitychange', refresh)
+          window.removeEventListener('focus', refresh)
+        }
+      }, [])
 
       useEffect(() => {
         const onResize = () => setPosition(current => clampPosition(current))
@@ -587,12 +693,12 @@ window.__ModuleLoader__.load({
       }, [listKey])
 
       useEffect(() => {
-        if (snapshot.hidden || list.length < 2) return undefined
+        if (!ballVisible || list.length < 2) return undefined
         const timer = window.setInterval(() => {
           setIndex(current => (current + 1) % list.length)
         }, Math.max(1, Number(snapshot.rotateSeconds) || DEFAULT_ROTATE_SECONDS) * 1000)
         return () => { window.clearInterval(timer) }
-      }, [listKey, list.length, snapshot.hidden, snapshot.rotateSeconds])
+      }, [listKey, list.length, ballVisible, snapshot.rotateSeconds])
 
       const safeIndex = list.length === 0 ? 0 : index % list.length
       const current = list[safeIndex] || FALLBACK
@@ -677,11 +783,12 @@ window.__ModuleLoader__.load({
           quoteStatus: quoteState.status,
           updatedAt: quoteState.updatedAt,
           ballPosition: position,
+          ballVisible,
           onClose: closeSettings,
         })
         : null
 
-      if (snapshot.hidden) {
+      if (!ballVisible) {
         return h(React.Fragment, null, style, settings)
       }
 
@@ -713,14 +820,14 @@ window.__ModuleLoader__.load({
         settings)
     }
 
-    function SettingsLayer({ t, snapshot, quotes, quoteStatus, updatedAt, ballPosition, onClose }) {
+    function SettingsLayer({ t, snapshot, quotes, quoteStatus, updatedAt, ballPosition, ballVisible, onClose }) {
       const panelRef = useRef(null)
       const inputRef = useRef(null)
       const noticeTimer = useRef(null)
       const [query, setQuery] = useState('')
       const [notice, setNotice] = useState('')
       const [placement, setPlacement] = useState(null)
-      const modal = snapshot.hidden || snapshot.settingsAnchor !== 'ball' || (typeof window !== 'undefined' && window.innerWidth < 640)
+      const modal = !ballVisible || snapshot.settingsAnchor !== 'ball' || (typeof window !== 'undefined' && window.innerWidth < 640)
       const results = useMemo(() => searchStocks(query, 8), [query])
       const watchlist = snapshot.watchlist
       const full = watchlist.length >= MAX_STOCKS
@@ -853,7 +960,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-stock-hud-toggle-row', onClick: toggleHidden },
           h('div', { className: 'dsh-stock-hud-toggle-copy' },
             h('div', { className: 'dsh-stock-hud-toggle-label' }, t('toggle')),
-            h('div', { className: 'dsh-stock-hud-toggle-hint', id: 'dsh-stock-hud-toggle-hint' }, t('toggleHint'))),
+            h('div', { className: 'dsh-stock-hud-toggle-hint', id: 'dsh-stock-hud-toggle-hint' }, !snapshot.hidden && !ballVisible ? t('closedHint') : t('toggleHint'))),
           h('button', {
             type: 'button',
             role: 'switch',
