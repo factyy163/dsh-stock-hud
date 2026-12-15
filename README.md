@@ -34,7 +34,7 @@ dsh plugin --profile <profile> add dsh-stock-hud
 dsh plugin --profile <profile> add github:factyy163/dsh-stock-hud
 ```
 
-将 `<profile>` 换成目标 profile 名称（例如 `desktop`）。安装后刷新 DSH 页面；若当前版本需要重启才能加载新的客户端模块，按提示重启 DSH。需要 DSH `>=0.2.2-rc.1 <0.3.0-0`。
+将 `<profile>` 换成目标 profile 名称（例如 `desktop`）。安装后刷新 DSH 页面；若当前版本需要重启才能加载新的客户端模块，按提示重启 DSH。需要 DSH `^0.3.0-rc.2`。
 
 卸载后不再显示悬浮球；自选股与位置仍保留在浏览器本地存储中，重新安装会恢复。
 
@@ -63,7 +63,7 @@ dsh plugin --profile <profile> add github:factyy163/dsh-stock-hud
 
 ## 兼容性
 
-- DeepSeek Harness Desktop / Web `>=0.2.2-rc.1 <0.3.0-0`。
+- DeepSeek Harness Desktop / Web `^0.3.0-rc.2`。
 - 浏览器端 bundle，无 Host 服务、无原生依赖、无安装脚本。
 - 在浅色、深色与暖色主题下使用主题 token；当前主题字号为 16px 时圆球内价格使用同一字号，较长价格会自动缩小以避免截断。
 
